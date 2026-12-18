@@ -1,0 +1,9 @@
+{
+  "name": "phro-refine-tool",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Benchmark a Claude Code plugin, skill or MCP server against frontier tools on independent metrics, then improve it where it falls behind without losing its strengths.",
+  "author": {
+    "name": "thatshoon"
+  }
+}
