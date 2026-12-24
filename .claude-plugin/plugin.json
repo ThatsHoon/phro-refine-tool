@@ -1,6 +1,6 @@
 {
   "name": "phro-tool-manager",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "description": "Benchmarks a Claude Code plugin, skill or MCP server against frontier tools and improves it without losing its strengths (refine), and writes the one-page brief that introduces it: how it was designed, a benchmark and a comparison table (brief).",
   "author": {

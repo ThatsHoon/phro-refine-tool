@@ -1,12 +1,12 @@
 ---
 name: brief
-description: Writes the one-page brief of an AI tool for sponsors and investors, as its developer would state it, in three parts. A short calm account of how the tool was designed, step by step; a benchmark with numbers; and a rubric that shows what it does that other tools do not. Takes the steps from the Claude Code session records and the repository, keeps apart what the user decided and what the AI did, grades the rubric from code, and checks every number and quote. Use it whenever the user wants to promote, pitch, introduce or get funding for a tool they made, or says "홍보안 만들어", "투자자에게 보여줄 소개", "후원받을 글", "설계 과정을 정리해서 보여줘", "다른 툴과 비교표 만들어", "이 툴 어필해줘", "홍보안 더 다듬어". Not for running a benchmark or improving the tool (this plugin's refine), a page with screenshots or motion (phro-showcase), user documentation or a plain README.
+description: Writes the one-page brief that shows what makes an AI tool competitive, as its developer would state it, in three parts. A short calm account of how the tool was designed, step by step; a benchmark with numbers; and a rubric that shows what it does that other tools do not. Takes the steps from the Claude Code session records and the repository, keeps apart what the user decided and what the AI did, grades the rubric from code, and checks every number and quote. Use it whenever the user wants to introduce, present or promote a tool they made or show its strengths against other tools, or says "소개 글 써줘", "경쟁력 정리해줘", "강점 보여줘", "홍보안 만들어", "설계 과정을 정리해서 보여줘", "다른 툴과 비교표 만들어", "이 툴 어필해줘", "홍보안 더 다듬어". Not for running a benchmark or improving the tool (this plugin's refine), a page with screenshots or motion (phro-showcase), user documentation or a plain README.
 argument-hint: "[tool name or repository folder]"
 ---
 
 # brief
 
-An investor judges the developer by the work. What shows it is a plain statement of how the tool was designed, a measurement, and a comparison by criteria that anyone could check. Stories with a problem, a turning point and a lesson read as persuasion and do the opposite, and so does length. State the idea it started from and then what was built and checked, in order, and stop.
+The reader knows other tools of the kind and asks why this one: a developer choosing a tool, an interviewer, a colleague. What answers is a plain statement of how the tool was designed, a measurement, and a comparison by criteria that anyone could check. Stories with a problem, a turning point and a lesson read as persuasion and do the opposite, and so does length. State the idea it started from and then what was built and checked, in order, and stop.
 
 Two mistakes undo such a brief:
 
@@ -43,7 +43,7 @@ Use measurements that exist. When none can be published, say so and offer the fi
 
 ## 4. Write
 
-Write `<run>/pitch.md` after `references/pitch.md`. Keep earlier versions as `pitch-<n>.md`. Put numbers that come from another place than the evidence lines into `<run>/facts.md`, each with its source. A price or plan the user has not stated stays a visible blank (`[월 목표 금액]`).
+Write `<run>/pitch.md` after `references/pitch.md`. Keep earlier versions as `pitch-<n>.md`. Put numbers that come from another place than the evidence lines into `<run>/facts.md`, each with its source. What only the user can know and has not stated stays a visible blank in square brackets.
 
 ## 5. Check
 

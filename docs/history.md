@@ -1,5 +1,9 @@
 # Design history
 
+## 0.2.1 (2026-12-24)
+
+- **`brief` shows competitiveness, not a case for funding.** The investor in the first version stood in for "a reader who has to be shown why this tool", and brought a funding section with it. The reader is now someone who knows other tools of the kind. The brief opens with the one difference a table proves, and the fresh readers are asked why they would take this tool.
+
 ## 0.2.0 (2026-12-24)
 
 Renamed from phro-refine-tool to phro-tool-manager, and took in `brief`, until then the separate skill tool-brief. They stay two skills: one spends money on measuring and changes the target, the other reads and writes a page. What they had in common is now shared, and where their rules contradicted each other one rule holds.

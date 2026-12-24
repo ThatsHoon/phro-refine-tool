@@ -2,12 +2,13 @@
 
 One page: about 250 words and two tables. Whoever wants more opens the repository.
 
-1. **What it is.** One or two sentences: what the tool does, for whom.
+1. **What it is.** One or two sentences: what the tool does, for whom, and the one difference from other tools that a table below proves. Without such a row, no difference is claimed.
 2. **How it was designed.** The steps in order, one sentence each, as a numbered list or one paragraph. At most 7 steps and about 120 words. The last step is the tool as it is now. The first steps carry the idea: the goal, the references chosen and why. The later ones carry results: what was built, designed for the test or checked.
 3. **Benchmark.** One table of numbers. Under it, one or two sentences: what was tested, how many cases and runs, what did not improve.
 4. **What it does that others do not.** The rubric as a table, with one line on who graded it and from what.
 5. **Limits.** At most three short lines.
-6. **What the support pays for.** One amount, one result, one date each. What is unknown stays a blank for the user.
+
+Nothing asks the reader for anything: no plan, price or call to support, unless the user wants one for this brief.
 
 ## Tone
 
