@@ -1,6 +1,6 @@
 # Step 3b: design the tasks
 
-A case is one job given to every arm. It must be neutral (no arm is favoured by its wording) and hard (a model alone cannot finish it well in a few turns), so the scores separate the tools instead of sitting at the ceiling.
+A case is one job given to every arm. It must be neutral (no arm is favoured by its wording) and hard (a good tool does not finish it well in a few turns), so the scores separate the tools instead of sitting at the ceiling.
 
 ## Neutral
 
@@ -19,7 +19,7 @@ A case is one job given to every arm. It must be neutral (no arm is favoured by 
 
 ## Calibrate before the loop
 
-Run the `none` arm once on each case first (`bench.py run <suite> pilot --arms none`). If it scores 0.9 or more on the A graders of a case, the case is too easy: add traps or held-out checks and pilot again. If it scores 0 on everything, check that the task is doable at all: write a short reference solution and see that it passes. The pilot also gives the cost of one run for the budget.
+Run the outside arm you expect to be strongest once on each case first (`bench.py run <suite> pilot --arms <arm>`). If it scores 0.9 or more on the A graders of a case, the case is too easy: add traps or held-out checks and pilot again. The pilot never runs `held/`. If it scores 0 on everything, check that the task is doable at all: write a short reference solution and see that it passes. The pilot also gives the cost of one run for the budget.
 
 ## `prompt.md`
 
@@ -34,6 +34,10 @@ tools: ["Bash(npm *)"] # extra allowed tools beyond the defaults
 {invoke} <the task, as a user would type it>
 ```
 
-Default tools: Read, Glob, Grep, Edit, Write, Skill, TodoWrite, and Bash for python, git, node, ls, mkdir, mv, rm, cat, grep and find. The run has no OS sandbox: keep the fixture offline and give no tool that reaches beyond the work folder.
+Default tools: Read, Glob, Grep, Edit, Write, Skill, TodoWrite, and Bash for python, git, node and the plain file and text commands (`TOOLS` in `bench.py`). The run has no OS sandbox: keep the fixture offline and give no tool that reaches beyond the work folder.
 
 Aim for 2 to 4 cases per suite, each a different side of the job.
+
+## Held cases
+
+`<suite>/held/<case>/` has the same form as `cases/<case>/`: the same kind of job and the same metrics, with another fixture and other traps. Write them together with the others, before the first run, and leave them closed: no pilot, no look at them when a cause is sought, no change to the target because of them. They are for `final.md` alone. At least 2 per suite.

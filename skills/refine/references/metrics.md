@@ -4,8 +4,8 @@ A metric is one grader, run on one case. Each grader has a class that decides ho
 
 | class | what it checks | scored as |
 |---|---|---|
-| A, common | the task's outcome: any arm, or the model alone, could pass it by doing the job well, whatever its method | the main score, every arm |
-| B, pairwise | a behaviour only some arms instruct (a recommended answer on each question, a test left behind) | a second score, only among the arms listed in the grader's `arms`; `none` shown as reference |
+| A, common | the task's outcome: any tool could pass it by doing the job well, whatever its method | the main score, every arm |
+| B, pairwise | a behaviour only some arms instruct (a recommended answer on each question, a test left behind) | a second score, only among the arms listed in the grader's `arms` |
 | X, strength | one of the target's own strengths from `profile.md` | never scored against others; the gate in `loop.md` uses it to see that a change kept the strength |
 
 ## The independence test
@@ -16,7 +16,7 @@ Run it on every A and B grader before any measurement, and write the answer in `
 2. Walk the strengths and design intent lines of `profile.md`, one by one: does that change weaken any of them?
 3. Walk the comparators the same way: is the metric something one of them could only raise by dropping its own design?
 
-A metric passes when every answer is no. A metric that fails is not scored; it moves to the capability table as context. Usual failures:
+A metric passes when every answer is no. A metric that fails is not scored; it moves to the rubric as an `added` criterion. Usual failures:
 
 - cost, time and turns, against a tool that adds gates, tests or checks by design;
 - a length or word cap, against a rule to report every problem;
@@ -44,15 +44,9 @@ Pass if ... Fail if ...
 
 Judged by three Sonnet votes, majority wins. Write the criterion so a correct answer in another tool's style passes: name the content that must be there, never the wording or layout. State the fixture facts the judge needs in the criterion itself.
 
-## The capability table
+## What is not scored
 
-Everything that is not scored, in both directions, written in `<ws>/<suite>/metrics.md` and copied to the report:
-
-```
-| capability | target | <arm 1> | <arm 2> |
-| <what it does> | yes (file:line) / no / partial | ... | ... |
-```
+It goes to `<ws>/rubric.md`, after `<plugin root>/references/rubric.md`: the criteria written in step 1, plus one `added` criterion for each metric that failed the test. The grades are read from code once the comparators are cloned. A level a case graded (X for the target, B or a probe for others) carries `M`. After the last iteration, grade the target's changed rows again.
 
 - Rows where the target lacks something another arm has are included.
-- `yes` means the source instructs it; `yes, M` means a case graded it (X for the target, B or a probe for others).
 - Different scope (plan only versus plan and execute) is a row, not a score.

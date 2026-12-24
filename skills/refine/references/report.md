@@ -6,7 +6,7 @@
 # <target> benchmark and refinement report (<date>)
 
 ## Summary
-One line per suite: final A score of the target against the best other arm and `none`, B where it applies,
+One line per suite: A score of the target in the last iteration against the best other arm, B where it applies,
 and whether the target reached every arm on every scored metric. Then the changes waiting to merge.
 
 ## Target
@@ -20,7 +20,7 @@ Main functions, design intent and strengths from profile.md, short, with file:li
 Metrics moved out of the score, with the reason.
 
 ## Tasks
-One paragraph per case: the job, the fixture size, the traps, how each is checked. Pilot score of `none`.
+One paragraph per case: the job, the fixture size, the traps, how each is checked. Pilot score and which arm ran it.
 
 ## Scores per iteration
 | iteration | arm | A | B | cost (API-equivalent) | turns | minutes |
@@ -30,8 +30,11 @@ GAP lines of the last iteration, if any, each with its cause.
 | id | change | gap it answers | cause (evidence) | gate | kept or reverted |
 Rejected proposals with the failing check. The worktree path and branch, and that nothing is committed.
 
-## Capability table
-Per suite, both directions, file:line in every cell, `M` where a case graded it.
+## Final measurement
+The content of each suite's `final.md`, or that none was made and the scores above are not for publication.
+
+## Rubric
+The table of `rubric.md`, with what was read and when.
 
 ## Limits
 One run per arm and iteration; judge model and votes; what the cases do not cover; what costs were scoped.

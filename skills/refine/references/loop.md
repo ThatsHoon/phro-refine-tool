@@ -10,6 +10,7 @@
    - `GAP` lines: an A grader, or a B grader among its arms, where the target is below another arm;
    - `REGRESS` lines: an X grader the target passed in the previous iteration and fails now;
    - `CEILING` when every arm is at 0.9 or more on the A score: the cases are too easy, harden them before claiming anything.
+   - `NOTRUN` lines, also printed by `B run`: the model never worked (signed out, no usage left, no network). Remove the cause and run that arm again before grading.
    - `DENIED` lines: a tool call the run was refused. An arm that could not read its own files or run what it needs was not measured: fix the environment (prompt `tools:`) for every arm alike and rerun that iteration.
 4. Read before judging. For each `GAP` and each target failure, open the target's transcript (`runs/i<n>/target/<case>/transcript.jsonl`) and the better arm's, and the grader's verdict (`grade.json`). Name the cause in one line with the transcript evidence. A grader that failed a correct answer is a grader fault: fix the grader for every arm alike, regrade, and log it.
 
@@ -25,7 +26,7 @@ For each cause, write a proposal and run it through the gate before touching any
 | size | the smallest edit that answers the cause; no new step or file when a sentence will do |
 | no teaching to the test | the change is a general rule the target would want for any task of this job, not a hint about this fixture's traps |
 
-A proposal that fails any check is not applied; log it as rejected with the failing check. If the only fix for a gap fails the strengths or intent check, the metric is not independent: move it to the capability table (`metrics.md`) and log why.
+A proposal that fails any check is not applied; log it as rejected with the failing check. If the only fix for a gap fails the strengths or intent check, the metric is not independent: move it to the rubric (`metrics.md`) and log why.
 
 ## Apply and confirm
 
@@ -42,7 +43,7 @@ Stop the loop when one holds, and say which:
 - the spend ceiling agreed at the budget gate is reached;
 - 5 iterations ran.
 
-A single run per arm is noisy. When the loop stops at parity or above, the report says the result is from one run per iteration; if the user wants a firmer verdict, offer a final 3-run confirmation as its own budget question.
+A single run per arm is noisy. When the loop stops at parity or above, the report says the result is from one run per iteration; for a firmer verdict, or numbers to publish, offer the final measurement (`final.md`) as its own budget question.
 
 ## `<ws>/<suite>/log.md`
 

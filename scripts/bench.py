@@ -1,13 +1,16 @@
-"""Benchmark harness of phro-refine-tool: every arm runs every case once as a headless `claude -p` in a fresh git copy
+"""Benchmark harness of phro-tool-manager: every arm runs every case once as a headless `claude -p` in a fresh git copy
 of the case's fixture; graders run afterwards on the folder it left.
 
   bench.py budget <suite>                         spend ceiling of one iteration, and the estimate from the pilot
   bench.py run <suite> <iter> [--arms a,b] [--cases c,d] [--model opus] [-j 3]
   bench.py grade <suite> <iter> [--only g1,g2] [--votes 3] [--judge sonnet] [-j 6]
-  bench.py table <suite> <iter> [--prev <iter>]   scores per class and arm; GAP, REGRESS and CEILING lines
+  bench.py table <suite> <iter> [--prev <iter>]   scores per class and arm; GAP, REGRESS, NOTRUN and CEILING lines
+  bench.py final <suite> [--refusals-read]        the runs final1, final2, ... together: final.md, the only publishable scores
 
-<suite> holds arms.json, cases/<case>/{prompt.md, fixture/, graders/} and runs/<iter>/<arm>/<case>/.
-Arm types: skill, plugin, system, mcp, none. Sources may use {ws} (the suite's parent), {vendor} ({ws}/vendor) and
+<suite> holds arms.json, cases/<case>/{prompt.md, fixture/, graders/} and runs/<iter>/<arm>/<case>/. An <iter> named
+final<n> runs the cases of held/ instead of cases/: they stay closed while the target is improved, and a changed target
+cannot be run on them again.
+Arm types: skill, plugin, system, mcp. The model without a tool is not an arm. Sources may use {ws} (the suite's parent), {vendor} ({ws}/vendor) and
 {cache} (the Claude Code plugin cache). The arm marked "target": true (or named "target") is the one being refined.
 
 No user plugins, hooks or MCP servers load in a run (--setting-sources project, --strict-mcp-config); the arm comes in
@@ -15,6 +18,7 @@ with --plugin-dir, --append-system-prompt or --mcp-config. There is no OS sandbo
 shell commands, and fixtures must stay offline.
 """
 import glob
+import hashlib
 import json
 import os
 import re
@@ -29,12 +33,17 @@ from pathlib import Path
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 CACHE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "plugins" / "cache"
 ISOLATE = ["--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"]
-TOOLS = ["Read", "Glob", "Grep", "Edit", "Write", "Skill", "TodoWrite",
-         "Bash(python *)", "Bash(python3 *)", "Bash(git *)", "Bash(node *)", "Bash(ls *)", "Bash(mkdir *)",
-         "Bash(mv *)", "Bash(rm *)", "Bash(cat *)", "Bash(grep *)", "Bash(find *)"]
+# python and node already run anything, so the plain text and file commands beside them open nothing new; a run also gets
+# acceptEdits, without which `printf ... > file` inside the work folder is refused; writing outside it still is.
+TOOLS = ["Read", "Glob", "Grep", "Edit", "Write", "Skill", "TodoWrite", *(f"Bash({c} *)" for c in (
+    "python", "python3", "git", "node", "ls", "mkdir", "mv", "rm", "cat", "grep", "find", "cd", "cp", "touch", "printf",
+    "echo", "head", "tail", "wc", "sort", "uniq", "cut", "tr", "sed", "awk", "diff", "test", "pwd"))]
 BOT = {"GIT_AUTHOR_NAME": "bench", "GIT_AUTHOR_EMAIL": "bench@example.invalid",
        "GIT_COMMITTER_NAME": "bench", "GIT_COMMITTER_EMAIL": "bench@example.invalid"}
 FILES_CAP = 40000
+ARM_TYPES = ("skill", "plugin", "system", "mcp")
+FINAL = re.compile(r"final\d+$")
+FINAL_RUNS = 3
 
 
 def claude_cmd():
@@ -67,14 +76,19 @@ def resolve(suite, text):
 
 def arms_of(suite):
     arms = json.loads((Path(suite) / "arms.json").read_text(encoding="utf-8"))["arms"]
+    for a in arms:
+        if a.get("type") not in ARM_TYPES:
+            sys.exit(f"arm {a.get('name')}: type {a.get('type')!r} is not one of {', '.join(ARM_TYPES)}; "
+                     "the model without a tool is not compared")
     if not any(a.get("target") for a in arms):
         for a in arms:
             a["target"] = a["name"] == "target"
     return arms
 
 
-def cases_of(suite, only=None):
-    found = sorted(p for p in (Path(suite) / "cases").iterdir() if (p / "prompt.md").is_file())
+def cases_of(suite, only=None, it=""):
+    folder = Path(suite) / ("held" if FINAL.match(it) else "cases")
+    found = sorted(p for p in folder.iterdir() if (p / "prompt.md").is_file()) if folder.is_dir() else []
     return [p for p in found if not only or p.name in only]
 
 
@@ -130,6 +144,11 @@ def summarize(text):
             "denied": denied + [json.dumps(d, ensure_ascii=False)[:200] for d in result.get("permission_denials") or []]}
 
 
+def not_run(run):
+    """The model never worked: signed out, no usage left, no network. That is no score of the tool."""
+    return not run.get("cost") and not run.get("tools")
+
+
 def run_one(suite, it, arm, case, plugin, model):
     folder = Path(suite) / "runs" / it / arm["name"] / case.name
     if folder.exists():
@@ -146,7 +165,7 @@ def run_one(suite, it, arm, case, plugin, model):
     m = meta(head)
     prompt = body.replace("{invoke}", arm.get("invoke", "")).strip()
     cmd = claude_cmd() + ["-p", "--model", model, *ISOLATE, "--output-format", "stream-json", "--verbose",
-                          "--max-turns", str(m.get("max_turns", 150)),
+                          "--permission-mode", "acceptEdits", "--max-turns", str(m.get("max_turns", 150)),
                           "--max-budget-usd", str(m.get("budget_usd", 15)),
                           "--allowedTools", *TOOLS, *m.get("tools", [])]
     if plugin:
@@ -170,34 +189,62 @@ def run_one(suite, it, arm, case, plugin, model):
              seconds=round(time.time() - started))
     (folder / "run.json").write_text(json.dumps(s, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"RUN\t{arm['name']}\t{case.name}\texit={code}\tcost={s['cost']}\tturns={s['turns']}", flush=True)
+    if not_run(s):
+        print(f"NOTRUN\t{arm['name']}\t{case.name}\t{(s['reply'] or err or 'no output')[:200]}", flush=True)
+    return not not_run(s)
+
+
+def digest(src):
+    """Changes when any file of the source does; git's own folder and caches do not count."""
+    files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.is_file() and not
+                                               {".git", "__pycache__"} & set(p.relative_to(src).parts))
+    h = hashlib.sha256()
+    for f in files:
+        body = f.read_bytes()
+        h.update(f"{f.relative_to(src).as_posix()}\0{len(body)}\0".encode("utf-8") + body)
+    return h.hexdigest()
 
 
 def source_state(suite, arm):
-    if arm["type"] in ("none",):
-        return {}
     src = resolve(suite, arm["source"])
     top = src if src.is_dir() else src.parent
     p = subprocess.run(["git", "-C", str(top), "rev-parse", "HEAD"], capture_output=True, text=True,
                        creationflags=NO_WINDOW)
     d = subprocess.run(["git", "-C", str(top), "diff", "--stat", "HEAD", "--", "."], capture_output=True, text=True,
                        creationflags=NO_WINDOW)
-    return {"source": str(src), "head": p.stdout.strip() or None, "uncommitted": d.stdout.strip() or None}
+    return {"source": str(src), "digest": digest(src), "head": p.stdout.strip() or None, "uncommitted": d.stdout.strip() or None}
+
+
+def final_states(suite):
+    return [(p.parent.name, json.loads(p.read_text(encoding="utf-8")))
+            for p in sorted((Path(suite) / "runs").glob("final*/arms.json")) if FINAL.match(p.parent.name)]
 
 
 def cmd_run(suite, it, arms=None, cases=None, model="opus", jobs=3):
     chosen = [a for a in arms_of(suite) if not arms or a["name"] in arms]
+    todo = cases_of(suite, cases, it)
+    if not chosen or not todo:
+        print(f"FAILED\tnothing to run: {len(chosen)} arms, {len(todo)} cases in {'held' if FINAL.match(it) else 'cases'}/")
+        return 1
     root = Path(suite) / "runs" / it
+    now = {a["name"]: source_state(suite, a) for a in chosen}
+    if FINAL.match(it):
+        for name, state in now.items():
+            for other, old in final_states(suite):
+                if name in old and old[name].get("digest") != state["digest"]:
+                    print(f"FAILED\t{name} changed since {other}: these held cases are used up. Move held/ and the final "
+                          "runs away and write new held cases, or restore the version that was measured")
+                    return 1
     root.mkdir(parents=True, exist_ok=True)
-    plugins, states = {}, {}
-    for arm in chosen:
-        plugins[arm["name"]] = build_arm(suite, arm, root / "_arms" / arm["name"])
-        states[arm["name"]] = source_state(suite, arm)
-    (root / "arms.json").write_text(json.dumps(states, indent=1), encoding="utf-8")
-    work = [(arm, case) for arm in chosen for case in cases_of(suite, cases)]
+    plugins = {a["name"]: build_arm(suite, a, root / "_arms" / a["name"]) for a in chosen}
+    kept = root / "arms.json"
+    states = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else {}
+    kept.write_text(json.dumps(dict(states, **now), indent=1), encoding="utf-8")
+    work = [(arm, case) for arm in chosen for case in todo]
     with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(lambda ac: run_one(suite, it, ac[0], ac[1], plugins[ac[0]["name"]], model), work))
+        ran = list(pool.map(lambda ac: run_one(suite, it, ac[0], ac[1], plugins[ac[0]["name"]], model), work))
     print(f"OUT\t{root}")
-    return 0
+    return 0 if all(ran) else 1
 
 
 def graders_of(case):
@@ -245,7 +292,8 @@ def gather_files(work, patterns):
 
 def vote(criterion, reply, files, judge, cwd):
     p = ("You are grading one piece of work against one criterion. Answer with exactly PASS or FAIL on the first line, "
-         "then one line of reason.\n\nCriterion:\n" + criterion + "\n\nFinal reply of the worker:\n<<<\n" + reply +
+         "then one line of reason. Judge only what the criterion asks. What the files show counts, not what the worker "
+         "says about them: a doubt, an apology or a boast in the reply changes nothing.\n\nCriterion:\n" + criterion + "\n\nFinal reply of the worker:\n<<<\n" + reply +
          "\n>>>\n" + (f"\nFiles it left:\n<<<\n{files}\n>>>\n" if files else ""))
     try:
         out = subprocess.run(claude_cmd() + ["-p", "--model", judge, *ISOLATE, "--max-turns", "1"], input=p,
@@ -267,7 +315,7 @@ def llm_grade(g, folder, votes, judge, cwd):
 
 def cmd_grade(suite, it, only=None, votes=3, judge="sonnet", jobs=6):
     root = Path(suite) / "runs" / it
-    cases = {c.name: c for c in cases_of(suite)}
+    cases = {c.name: c for c in cases_of(suite, it=it)}
     tasks = []
     for runj in sorted(root.glob("*/*/run.json")):
         folder = runj.parent
@@ -321,7 +369,7 @@ def class_score(data, arm, cls):
     per_case = []
     for c in data.get(arm, {}).values():
         vals = [g["score"] for g in c["grades"].values()
-                if g["class"] == cls and (cls != "B" or arm in g["arms"] or arm == "none")]
+                if g["class"] == cls and (cls != "B" or arm in g["arms"])]
         if vals:
             per_case.append(mean(vals))
     return mean(per_case)
@@ -334,7 +382,7 @@ def fmt(x):
 def cmd_table(suite, it, prev=None):
     data = load(suite, it)
     target = next((a["name"] for a in arms_of(suite) if a["target"]), "target")
-    arms = sorted(data, key=lambda a: (a != target, a == "none", a))
+    arms = sorted(data, key=lambda a: (a != target, a))
     rows = {}
     print("arm\tA\tB\tX\tcost_usd\tturns\tminutes\truns")
     for a in arms:
@@ -348,6 +396,8 @@ def cmd_table(suite, it, prev=None):
               f"{fmt(r['minutes'])}\t{r['runs']}")
     for a in arms:
         for case, c in sorted(data[a].items()):
+            if not_run(c["run"]):
+                print(f"NOTRUN\t{a}\t{case}\tits score means nothing: run it again")
             if c["run"].get("denied"):
                 print(f"DENIED\t{a}\t{case}\t{len(c['run']['denied'])}\t{c['run']['denied'][0]}")
     gaps = []
@@ -387,17 +437,89 @@ def cmd_table(suite, it, prev=None):
     return 0
 
 
+def cmd_final(suite, refusals_read=False):
+    """All final runs of every arm together. A lead counts only when the ranges of the runs do not touch. A refused tool
+    call stops it until someone read it; the count then stands in final.md."""
+    arms = arms_of(suite)
+    target = next((a["name"] for a in arms if a["target"]), "target")
+    names = sorted((a["name"] for a in arms), key=lambda a: (a != target, a))
+    held = [c.name for c in cases_of(suite, it="final1")]
+    its = sorted((p.name for p in (Path(suite) / "runs").glob("final*") if FINAL.match(p.name)), key=lambda n: int(n[5:]))
+    data = {it: load(suite, it) for it in its}
+    refused = {a: 0 for a in names}
+    bad = [] if len(its) >= FINAL_RUNS else [f"{len(its)} final runs; {FINAL_RUNS} are needed"]
+    bad += [] if held else ["held/ has no case"]
+    bad += [] if target in names and len(names) > 1 else ["arms.json needs the target and at least one other tool"]
+    for it in its:
+        for a in names:
+            for c in held:
+                got = data[it].get(a, {}).get(c)
+                want = {g["name"] for g in graders_of(Path(suite) / "held" / c)}
+                if not got:
+                    bad.append(f"{it}: {a} has no run of {c}")
+                elif not_run(got["run"]):
+                    bad.append(f"{it}: the model never worked for {a} on {c}; run it again")
+                elif not want or set(got["grades"]) != want:
+                    bad.append(f"{it}: {a} on {c} is not fully graded")
+                elif got["run"].get("denied"):
+                    refused[a] += len(got["run"]["denied"])
+                    if not refusals_read:
+                        bad.append(f"{it}: {a} was refused on {c}: {got['run']['denied'][0]}")
+    if len({s[target]["digest"] for _, s in final_states(suite) if target in s}) > 1:
+        bad.append("the target differs between the final runs")
+    for b in bad:
+        print(f"FAILED\t{b}")
+    if bad:
+        return 1
+    out = [f"# Final measurement: {Path(suite).resolve().name}", "",
+           f"{len(its)} runs per tool, {len(held)} held cases ({', '.join(held)}), {time.strftime('%Y-%m-%d')}. "
+           "The cases were not used while the tool was improved. Score 0 to 1: mean, and the lowest and highest run.", "",
+           "| tool | A, outcome | B, shared behaviour | cost per run, USD at API prices | version |", "|---|---|---|---|---|"]
+    states = final_states(suite)[-1][1]
+    ranges = {}
+    for a in names:
+        cells = []
+        for cls in "AB":
+            xs = [x for x in (class_score(data[it], a, cls) for it in its) if x is not None]
+            ranges[a, cls] = xs
+            cells.append(f"{mean(xs):.2f} ({min(xs):.2f} to {max(xs):.2f})" if xs else "-")
+        cost = mean([c["run"].get("cost") for it in its for c in data[it][a].values()])
+        st = states.get(a, {})
+        version = (st.get("head") or st.get("digest") or "?")[:10] + (" with uncommitted changes" if st.get("uncommitted") else "")
+        out.append(f"| {a} | {cells[0]} | {cells[1]} | {fmt(cost)} | {version} |")
+    out.append("")
+    for cls in "AB":
+        for a in names[1:]:
+            t, o = ranges[target, cls], ranges[a, cls]
+            if t and o:
+                word = "LEAD" if min(t) > max(o) else "BEHIND" if max(t) < min(o) else "LEVEL"
+                out.append(f"- {word} {cls}: {target} {mean(t):.2f}, {a} {mean(o):.2f}")
+    if all(ranges[a, "A"] and mean(ranges[a, "A"]) >= 0.9 for a in names):
+        out.append("- CEILING: every tool is at 0.90 or more on A; the cases are too easy to show a lead")
+    if any(refused.values()):
+        out.append("- Refused tool calls, all runs together: " + ", ".join(f"{a} {n}" for a, n in refused.items() if n))
+    text = "\n".join(out) + "\n"
+    (Path(suite) / "final.md").write_text(text, encoding="utf-8")
+    print(text + f"OUT\t{Path(suite) / 'final.md'}")
+    return 0
+
+
 def cmd_budget(suite):
-    arms, cases = arms_of(suite), cases_of(suite)
-    ceiling = sum(float(meta(frontmatter((c / "prompt.md").read_text(encoding="utf-8"))[0]).get("budget_usd", 15))
-                  for c in cases) * len(arms)
+    def cap(cases):
+        return sum(float(meta(frontmatter((c / "prompt.md").read_text(encoding="utf-8"))[0]).get("budget_usd", 15))
+                   for c in cases)
+    arms, cases, held = arms_of(suite), cases_of(suite), cases_of(suite, it="final1")
+    ceiling = cap(cases) * len(arms)
     print(f"CEILING\t{ceiling:.2f}\tUSD API-equivalent per iteration ({len(arms)} arms x {len(cases)} cases, "
           "each run capped by its budget_usd)")
+    if held:
+        print(f"FINAL\t{cap(held) * len(arms) * FINAL_RUNS:.2f}\tUSD API-equivalent for the final measurement "
+              f"({len(arms)} arms x {len(held)} held cases x {FINAL_RUNS} runs)")
     pilot = [c["run"].get("cost") for a in load(suite, "pilot").values() for c in a.values()]
     pilot = [x for x in pilot if x]
     if pilot:
         print(f"ESTIMATE\t{mean(pilot) * len(arms) * len(cases):.2f}\tUSD per iteration from {len(pilot)} pilot runs "
-              f"(mean {mean(pilot):.2f}); skill arms usually cost more than none")
+              f"(mean {mean(pilot):.2f})")
     return 0
 
 
@@ -412,7 +534,7 @@ def opt(args, flag, default=None):
 
 def main(argv):
     args = argv[1:]
-    if not args or args[0] not in ("run", "grade", "table", "budget"):
+    if not args or args[0] not in ("run", "grade", "table", "final", "budget"):
         print(__doc__)
         return 1
     cmd = args.pop(0)
@@ -428,6 +550,8 @@ def main(argv):
     if cmd == "table":
         prev = opt(args, "--prev")
         return cmd_table(args[0], args[1], prev)
+    if cmd == "final":
+        return cmd_final(args[0], "--refusals-read" in args)
     return cmd_budget(args[0])
 
 
